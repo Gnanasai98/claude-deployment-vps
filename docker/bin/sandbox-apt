@@ -1,0 +1,43 @@
+#!/bin/bash
+# Keeps apt packages across deploys, which replace the container.
+#   record   save the packages added on top of the image (run by apt itself)
+#   restore  reinstall them in a new container
+set -euo pipefail
+
+list=/home/claude/.config/sandbox/apt-packages.txt
+base=/usr/local/share/sandbox/apt-base.txt
+pending=/tmp/sandbox-restore-pending
+
+record() {
+  local new
+  new=$(mktemp)
+  apt-mark showmanual | sort | comm -13 "$base" - > "$new"
+  if [ -e "$pending" ] && [ -e "$list" ]; then
+    sort -u "$list" "$new" -o "$new"
+  fi
+  install -D -o claude -g claude -m 0644 "$new" "$list"
+  rm -f "$new"
+}
+
+restore() {
+  [ -s "$list" ] || return 0
+  local packages failed=0
+  mapfile -t packages < "$list"
+  export DEBIAN_FRONTEND=noninteractive
+  echo "Restoring: ${packages[*]}"
+  apt-get update || true
+  if ! apt-get install -y -- "${packages[@]}"; then
+    # One missing package should not cost the user all the others.
+    for package in "${packages[@]}"; do
+      apt-get install -y -- "$package" || { echo "Not restored: $package"; failed=1; }
+    done
+  fi
+  if [ "$failed" -eq 0 ]; then
+    rm -f "$pending"
+  fi
+}
+
+case "${1:-}" in
+  record|restore) "$1" ;;
+  *) echo "usage: sandbox-apt record|restore" >&2; exit 2 ;;
+esac

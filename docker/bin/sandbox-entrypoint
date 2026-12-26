@@ -1,0 +1,43 @@
+#!/bin/bash
+# Prepares the persistent home directory, then runs the browser services.
+set -euo pipefail
+
+state="$HOME/.config/sandbox"
+
+# A volume or bind mount created elsewhere may belong to another user.
+if [ "$(stat -c %u "$HOME")" != "$(id -u)" ]; then
+  sudo chown -R "$(id -u):$(id -g)" "$HOME"
+fi
+mkdir -p "$state" "$HOME/workspace" "$HOME/.local/bin"
+
+# The live view always has a password, because pages open in the browser can
+# reach ports inside this container. VNC only uses the first 8 characters.
+if [ -n "${VNC_PASSWORD:-}" ]; then
+  if [ "${#VNC_PASSWORD}" -lt 6 ]; then
+    echo "VNC_PASSWORD must have at least 6 characters" >&2
+    exit 1
+  fi
+  (umask 077; printf '%s\n' "$VNC_PASSWORD" > "$state/vnc-password")
+elif [ ! -s "$state/vnc-password" ]; then
+  (umask 077; openssl rand -hex 4 > "$state/vnc-password")
+fi
+(umask 077; vncpasswd -f < "$state/vnc-password" > "$state/vnc-passwd")
+unset VNC_PASSWORD
+
+# Give Claude the shared browser, unless the user already configured one.
+if ! claude mcp get browser >/dev/null 2>&1; then
+  claude mcp add --scope user browser -- \
+    playwright-mcp --cdp-endpoint http://127.0.0.1:9222 \
+    || echo "Could not register the browser with Claude Code" >&2
+fi
+
+# Left over when the container was killed; they stop the services starting.
+rm -f "$HOME"/.config/sandbox/chromium/Singleton*
+sudo rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+
+# Until the restore finishes, sandbox-apt must not forget saved packages.
+if [ -s "$state/apt-packages.txt" ]; then
+  touch /tmp/sandbox-restore-pending
+fi
+
+exec supervisord --nodaemon --configuration /etc/supervisor/sandbox.conf

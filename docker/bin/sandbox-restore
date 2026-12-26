@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs once per container start: apt packages first, then the user's own hook.
+set -uo pipefail
+
+sudo sandbox-apt restore
+
+hook="$HOME/.config/sandbox/setup.sh"
+if [ -f "$hook" ]; then
+  echo "Running $hook"
+  bash "$hook" || echo "$hook failed with status $?"
+fi
+echo "Sandbox restore finished"

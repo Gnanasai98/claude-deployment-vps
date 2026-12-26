@@ -1,0 +1,29 @@
+name: claude-sandbox
+
+services:
+  sandbox:
+    image: ${SANDBOX_IMAGE:-claude-sandbox:local}
+    build: .
+    container_name: claude-sandbox
+    hostname: sandbox
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: sandbox.env
+        required: false
+    volumes:
+      - home:/home/claude
+    ports:
+      # Reachable only from the server itself. Open it through an SSH tunnel.
+      - "127.0.0.1:${LIVE_VIEW_PORT:-6080}:6080"
+    shm_size: 1gb
+    mem_limit: ${SANDBOX_MEMORY:-4g}
+    pids_limit: 4096
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  home:

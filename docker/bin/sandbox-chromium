@@ -1,0 +1,15 @@
+#!/bin/bash
+# The one browser that Claude and the live view share.
+# Chromium's own sandbox needs kernel privileges that this container does not
+# get, so the container is the isolation boundary.
+set -euo pipefail
+
+until [ -S /tmp/.X11-unix/X99 ]; do sleep 0.2; done
+
+exec chromium \
+  --no-sandbox --test-type \
+  --user-data-dir="$HOME/.config/sandbox/chromium" \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
+  --no-first-run --no-default-browser-check --password-store=basic \
+  --disable-gpu --hide-crash-restore-bubble --start-maximized \
+  about:blank
