@@ -29,9 +29,16 @@ check() {
 start
 check "runs as claude"            '[ "$(whoami)" = claude ]'
 check "Claude Code works"         'claude --version'
-check "browser MCP connects"      'claude mcp get browser | grep -i connected'
+check "Claude knows the browser"  'claude mcp get browser | grep -q 127.0.0.1:9222'
+check "browser MCP opens a page"  '
+  {
+    echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"smoke\",\"version\":\"1\"}}}"
+    echo "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+    echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"browser_navigate\",\"arguments\":{\"url\":\"http://127.0.0.1:6080/vnc.html\"}}}"
+    sleep 15
+  } | playwright-mcp --cdp-endpoint http://127.0.0.1:9222 | grep -q "Page Title: noVNC"'
 check "live view needs password"  '[ -s ~/.config/sandbox/vnc-password ] && [ "$(stat -c %a ~/.config/sandbox/vnc-password)" = 600 ]'
-check "npm -g installs"           'npm install -g cowsay >/dev/null && cowsay hi >/dev/null'
+check "npm -g installs"           'npm install -g semver >/dev/null && semver 1.2.3'
 check "pip installs"              'pip install -q cowsay && python3 -c "import cowsay"'
 check "apt installs"              'sudo apt-get update -qq && sudo apt-get install -y -qq figlet >/dev/null && figlet ok'
 check "apt list holds only figlet" '[ "$(cat ~/.config/sandbox/apt-packages.txt)" = figlet ]'
@@ -39,7 +46,7 @@ run 'echo "sudo touch /etc/hook-ran" > ~/.config/sandbox/setup.sh; touch ~/works
 
 docker rm -f "$name" >/dev/null
 start
-check "home survives a new container" 'test -e ~/workspace/kept && cowsay hi >/dev/null'
+check "home survives a new container" 'test -e ~/workspace/kept && semver 1.2.3 && python3 -c "import cowsay"'
 check "apt packages come back"    'for i in $(seq 60); do command -v figlet >/dev/null && test -e /etc/hook-ran && exit 0; sleep 2; done; exit 1'
 check "browser starts again"      'curl -fsS http://127.0.0.1:9222/json/version >/dev/null'
 run 'sudo apt-get remove -y -qq figlet >/dev/null'

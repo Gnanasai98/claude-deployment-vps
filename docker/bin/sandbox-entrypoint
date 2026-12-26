@@ -34,6 +34,7 @@ fi
 # Left over when the container was killed; they stop the services starting.
 rm -f "$HOME"/.config/sandbox/chromium/Singleton*
 sudo rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+sudo install -d -m 1777 /tmp/.X11-unix
 
 # Until the restore finishes, sandbox-apt must not forget saved packages.
 if [ -s "$state/apt-packages.txt" ]; then
